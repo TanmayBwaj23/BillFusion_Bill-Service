@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # Billing Service
+  billing-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: billfusion-billing
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres123@billing-db:5432/billfusion_billing
+      - REDIS_URL=redis://billing-redis:6379/1
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-this}
+      - AUTH_SECRET_KEY=${SECRET_KEY:-your-secret-key-change-this}
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - AUTH_SERVICE_URL=http://auth-service:8000
+    depends_on:
+      - billing-db
+      - billing-redis
+    networks:
+      - billfusion-network
+    restart: unless-stopped
+    volumes:
+      - ./app:/app/app
+      - ./logs:/app/logs
+
+  # PostgreSQL Database
+  billing-db:
+    image: postgres:15-alpine
+    container_name: billfusion-billing-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres123
+      - POSTGRES_DB=billfusion_billing
+    ports:
+      - "5433:5432"
+    volumes:
+      - billing-db-data:/var/lib/postgresql/data
+    networks:
+      - billfusion-network
+    restart: unless-stopped
+
+  # Redis
+  billing-redis:
+    image: redis:7-alpine
+    container_name: billfusion-billing-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - billing-redis-data:/data
+    networks:
+      - billfusion-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # Adminer - Database Management UI
+  adminer:
+    image: adminer
+    container_name: billfusion-adminer
+    restart: always
+    ports:
+      - "8080:8080"
+    networks:
+      - billfusion-network
+
+networks:
+  billfusion-network:
+    name: billfusion-network
+    driver: bridge
+
+volumes:
+  billing-db-data:
+  billing-redis-data:
